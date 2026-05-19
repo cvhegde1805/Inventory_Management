@@ -1,0 +1,102 @@
+# ============================================================
+# Inventory Management — Docker Compose (Development)
+# Usage: docker compose up --build
+# ============================================================
+
+services:
+  # ----------------------------------------------------------
+  # PostgreSQL Database
+  # ----------------------------------------------------------
+  db:
+    image: postgres:16-alpine
+    container_name: inventory_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: inventory_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"  # Expose for local tools (DBeaver, psql)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d inventory_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - inventory_network
+
+  # ----------------------------------------------------------
+  # FastAPI Backend
+  # ----------------------------------------------------------
+  backend:
+    build:
+      context: ./backend
+      target: production
+    container_name: inventory_backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:password@db:5432/inventory_db
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-changeme_generate_with_secrets_token_hex_32}
+      JWT_ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: 30
+      REFRESH_TOKEN_EXPIRE_DAYS: 7
+      APP_ENV: development
+      DEBUG: "true"
+      CORS_ORIGINS: "http://localhost:5173,http://localhost:3000,http://localhost:80"
+      LOG_LEVEL: INFO
+      BCRYPT_ROUNDS: "12"
+      RATE_LIMIT_PER_MINUTE: "60"
+    ports:
+      - "8000:8000"  # Expose for direct access / testing
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app  # Hot reload in development
+    networks:
+      - inventory_network
+
+  # ----------------------------------------------------------
+  # React Frontend (served via Nginx inside container)
+  # ----------------------------------------------------------
+  frontend:
+    build:
+      context: ./frontend
+      target: production
+      args:
+        VITE_API_BASE_URL: http://localhost:8000
+    container_name: inventory_frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - inventory_network
+
+  # ----------------------------------------------------------
+  # Nginx Reverse Proxy (routes /api/* → backend, /* → frontend)
+  # ----------------------------------------------------------
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: inventory_nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - backend
+      - frontend
+    networks:
+      - inventory_network
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  inventory_network:
+    driver: bridge
