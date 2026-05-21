@@ -52,6 +52,21 @@ class Settings(BaseSettings):
     # --- Logging ---
     LOG_LEVEL: str = "INFO"
 
+    # --- Email ---
+    MAIL_USERNAME: str = ""
+    MAIL_PASSWORD: str = ""
+    MAIL_FROM: str = ""
+    MAIL_PORT: int = 587
+    MAIL_SERVER: str = "smtp.gmail.com"
+    MAIL_STARTTLS: bool = True
+    MAIL_SSL_TLS: bool = False
+
+    # --- Frontend URL (for email links) ---
+    FRONTEND_URL: str = "http://localhost:3000"
+
+    # --- Low Stock Alert Email ---
+    LOW_STOCK_ALERT_EMAIL: str = ""
+
     # --- AWS (optional) ---
     AWS_ACCESS_KEY_ID: str = ""
     AWS_SECRET_ACCESS_KEY: str = ""

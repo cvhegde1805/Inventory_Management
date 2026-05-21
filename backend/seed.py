@@ -1,6 +1,7 @@
 """
-Seed script — creates default admin and viewer users directly in the database.
-Run with: python seed.py (inside the backend container)
+Seed script — creates default admin and viewer users.
+Run after docker compose up with:
+    docker exec -it inventory_backend python seed.py
 """
 
 import asyncio
@@ -10,23 +11,19 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
+from sqlalchemy import select
 from app.core.security import hash_password
 from app.models.user import User
-
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
     "postgresql+asyncpg://postgres:password@localhost:5432/inventory_db"
 )
 
-# Default credentials — change these after first login
-ADMIN_EMAIL    = "admin@inventory.com"
-ADMIN_USERNAME = "admin"
-ADMIN_PASSWORD = "Admin123!"
-
-VIEWER_EMAIL    = "viewer@inventory.com"
-VIEWER_USERNAME = "viewer"
-VIEWER_PASSWORD = "Viewer123!"
+USERS = [
+    {"email": "admin@inventory.com", "username": "admin", "password": "Admin123!", "role": "admin"},
+    {"email": "viewer@inventory.com", "username": "viewer", "password": "Viewer123!", "role": "viewer"},
+]
 
 
 async def seed():
@@ -34,49 +31,22 @@ async def seed():
     Session = async_sessionmaker(engine, expire_on_commit=False)
 
     async with Session() as session:
-        # Check if admin already exists
-        from sqlalchemy import select
-        result = await session.execute(
-            select(User).where(User.username == ADMIN_USERNAME)
-        )
-        existing = result.scalar_one_or_none()
-
-        if existing:
-            print(f"Admin user '{ADMIN_USERNAME}' already exists. Skipping.")
-        else:
-            admin = User(
-                email=ADMIN_EMAIL,
-                username=ADMIN_USERNAME,
-                hashed_password=hash_password(ADMIN_PASSWORD),
-                role="admin",
+        for u in USERS:
+            result = await session.execute(select(User).where(User.username == u["username"]))
+            if result.scalar_one_or_none():
+                print(f"  Already exists: {u['username']}")
+                continue
+            session.add(User(
+                email=u["email"],
+                username=u["username"],
+                hashed_password=hash_password(u["password"]),
+                role=u["role"],
                 is_active=True,
-            )
-            session.add(admin)
-            print(f"Created admin: {ADMIN_USERNAME} / {ADMIN_PASSWORD}")
-
-        # Check if viewer already exists
-        result2 = await session.execute(
-            select(User).where(User.username == VIEWER_USERNAME)
-        )
-        existing2 = result2.scalar_one_or_none()
-
-        if existing2:
-            print(f"Viewer user '{VIEWER_USERNAME}' already exists. Skipping.")
-        else:
-            viewer = User(
-                email=VIEWER_EMAIL,
-                username=VIEWER_USERNAME,
-                hashed_password=hash_password(VIEWER_PASSWORD),
-                role="viewer",
-                is_active=True,
-            )
-            session.add(viewer)
-            print(f"Created viewer: {VIEWER_USERNAME} / {VIEWER_PASSWORD}")
-
+            ))
+            print(f"  Created: {u['username']} / {u['password']} ({u['role']})")
         await session.commit()
-        print("Done.")
-
     await engine.dispose()
+    print("Done.")
 
 
 if __name__ == "__main__":

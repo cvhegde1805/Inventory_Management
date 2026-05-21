@@ -37,19 +37,45 @@ limiter = Limiter(
     default_limits=[f"{settings.RATE_LIMIT_PER_MINUTE}/minute"],
 )
 
+async def seed_admin() -> None:
+    """Create default admin and viewer users if they don't exist."""
+    from app.db.session import AsyncSessionLocal
+    from app.models.user import User
+    from app.core.security import hash_password
+    from sqlalchemy import select
+
+    default_users = [
+        {"email": "admin@inventory.com", "username": "admin",
+         "password": "Admin123!", "role": "admin"},
+        {"email": "viewer@inventory.com", "username": "viewer",
+         "password": "Viewer123!", "role": "viewer"},
+    ]
+
+    async with AsyncSessionLocal() as session:
+        for u in default_users:
+            result = await session.execute(
+                select(User).where(User.username == u["username"])
+            )
+            if not result.scalar_one_or_none():
+                session.add(User(
+                    email=u["email"],
+                    username=u["username"],
+                    hashed_password=hash_password(u["password"]),
+                    role=u["role"],
+                    is_active=True,
+                ))
+                logger.info("Seeded user: %s (%s)", u["username"], u["role"])
+        await session.commit()
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-    """
-    Application lifespan context manager.
-
-    Runs startup and shutdown logic.
-    """
     logger.info(
         "Starting Inventory Management API v%s (env=%s)",
         settings.APP_VERSION,
         settings.APP_ENV,
     )
+    await seed_admin()
     yield
     logger.info("Shutting down API")
 

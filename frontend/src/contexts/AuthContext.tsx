@@ -37,16 +37,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const restoreSession = async () => {
       const token = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
+      const savedUser = localStorage.getItem(STORAGE_KEYS.USER);
+
       if (!token) {
         setIsLoading(false);
         return;
       }
+
+      // Restore user from localStorage immediately to prevent flicker
+      if (savedUser) {
+        try {
+          setUser(JSON.parse(savedUser));
+        } catch {
+          // ignore parse error
+        }
+      }
+
       try {
+        // Verify token is still valid with server
         const currentUser = await authApi.getCurrentUser();
         setUser(currentUser);
+        localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(currentUser));
       } catch {
-        // Token invalid or expired — clear storage
-        clearAuthStorage();
+        // Access token expired — try refresh token
+        const refreshToken = localStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN);
+        if (refreshToken) {
+          try {
+            const tokens = await authApi.refreshToken(refreshToken);
+            localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, tokens.access_token);
+            localStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, tokens.refresh_token);
+            const currentUser = await authApi.getCurrentUser();
+            setUser(currentUser);
+            localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(currentUser));
+          } catch {
+            // Refresh token also expired — force logout
+            clearAuthStorage();
+            setUser(null);
+          }
+        } else {
+          clearAuthStorage();
+          setUser(null);
+        }
       } finally {
         setIsLoading(false);
       }

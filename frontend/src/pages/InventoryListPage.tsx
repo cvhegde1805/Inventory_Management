@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react';
+import { Upload } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -14,7 +15,10 @@ import {
   Package,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { exportInventoryCSV } from '@/utils/exportCSV';
+import { Download } from 'lucide-react';
 import { getInventoryItems, deleteInventoryItem } from '@/api/inventory';
+import apiClient from '@/api/client';
 import {
   Button,
   Badge,
@@ -115,11 +119,49 @@ export function InventoryListPage() {
             {data ? `${data.total} items total` : 'Loading...'}
           </p>
         </div>
-        {isAdmin && (
-          <Link to="/inventory/add">
-            <Button leftIcon={<Plus className="w-4 h-4" />}>Add Item</Button>
-          </Link>
-        )}
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" leftIcon={<Download className="w-4 h-4" />}
+            onClick={() => data && exportInventoryCSV(data.items, 'inventory.csv')}>
+            Export CSV
+          </Button>
+          {isAdmin && (
+            <label className="cursor-pointer">
+              <input
+                type="file"
+                accept=".csv"
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const formData = new FormData();
+                  formData.append('file', file);
+                  try {
+                    const res = await apiClient.post('/inventory/bulk-import', formData, {
+                      headers: { 'Content-Type': 'multipart/form-data' },
+                    });
+                    toast.success(`Imported ${res.data.created_count} items. Errors: ${res.data.error_count}`);
+                    queryClient.invalidateQueries({ queryKey: ['inventory'] });
+                  } catch {
+                    toast.error('Import failed');
+                  }
+                }}
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                leftIcon={<Upload className="w-4 h-4" />}
+                onClick={() => {}}
+              >
+                Import CSV
+              </Button>
+            </label>
+          )}
+          {isAdmin && (
+            <Link to="/inventory/add">
+              <Button leftIcon={<Plus className="w-4 h-4" />}>Add Item</Button>
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* Filters row */}

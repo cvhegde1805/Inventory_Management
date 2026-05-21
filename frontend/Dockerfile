@@ -8,9 +8,8 @@ FROM node:20-alpine AS builder
 WORKDIR /app
 
 # Copy package files first for layer caching
-COPY package.json ./
-COPY package-lock.json* ./
-RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
+COPY package.json package-lock.json ./
+RUN npm ci --frozen-lockfile
 
 # Copy source
 COPY . .

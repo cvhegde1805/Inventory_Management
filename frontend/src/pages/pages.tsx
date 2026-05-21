@@ -1,13 +1,17 @@
 // ============================================================
-// Add Item Page
+// All Page Components
 // ============================================================
-import { useNavigate } from 'react-router-dom';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { ArrowLeft } from 'lucide-react';
-import { createInventoryItem } from '@/api/inventory';
+import { ArrowLeft, Edit as EditIcon, ShieldOff, Trash2 } from 'lucide-react';
+import { createInventoryItem, deleteInventoryItem as deleteItem, getInventoryItem, updateInventoryItem } from '@/api/inventory';
 import { InventoryForm, type InventoryFormValues } from '@/components/inventory/InventoryForm';
-import { Card, Button } from '@/components/ui';
+import { Badge, Button, Card, ConfirmDialog, Skeleton } from '@/components/ui';
+import { useAuth } from '@/contexts/AuthContext';
+
+// ── Add Item ──────────────────────────────────────────────────────────────────
 
 export function AddItemPage() {
   const navigate = useNavigate();
@@ -29,8 +33,12 @@ export function AddItemPage() {
   });
 
   const onSubmit = async (data: InventoryFormValues) => {
-    mutation.mutate({
-      ...data,
+    await mutation.mutateAsync({
+      name: data.name,
+      sku: data.sku,
+      quantity: data.quantity,
+      price: data.price,
+      category: data.category,
       description: data.description || undefined,
       supplier: data.supplier || undefined,
     });
@@ -48,23 +56,13 @@ export function AddItemPage() {
         </div>
       </div>
       <Card className="p-6">
-        <InventoryForm
-          onSubmit={onSubmit}
-          isLoading={mutation.isPending}
-          submitLabel="Create Item"
-        />
+        <InventoryForm onSubmit={onSubmit} isLoading={mutation.isPending} submitLabel="Create Item" />
       </Card>
     </div>
   );
 }
 
-// ============================================================
-// Edit Item Page
-// ============================================================
-import { useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { getInventoryItem, updateInventoryItem } from '@/api/inventory';
-import { Skeleton } from '@/components/ui';
+// ── Edit Item ─────────────────────────────────────────────────────────────────
 
 export function EditItemPage() {
   const { id } = useParams<{ id: string }>();
@@ -78,9 +76,11 @@ export function EditItemPage() {
   });
 
   const mutation = useMutation({
-    mutationFn: (data: InventoryFormValues) => updateInventoryItem(id!, data),
-    onSuccess: (updated) => {
-      toast.success(`"${updated.name}" updated!`);
+    mutationFn: async (data: InventoryFormValues): Promise<void> => {
+      await updateInventoryItem(id!, data);
+    },
+    onSuccess: () => {
+      toast.success('Item updated!');
       queryClient.invalidateQueries({ queryKey: ['inventory'] });
       navigate(`/inventory/${id}`);
     },
@@ -115,7 +115,7 @@ export function EditItemPage() {
       <Card className="p-6">
         <InventoryForm
           defaultValues={item}
-          onSubmit={async (data) => { mutation.mutate(data); }}
+          onSubmit={async (data) => mutation.mutateAsync(data)}
           isLoading={mutation.isPending}
           submitLabel="Save Changes"
         />
@@ -124,14 +124,7 @@ export function EditItemPage() {
   );
 }
 
-// ============================================================
-// Inventory Detail Page
-// ============================================================
-import { Edit as EditIcon, Trash2 } from 'lucide-react';
-import { deleteInventoryItem as deleteItem } from '@/api/inventory';
-import { useAuth } from '@/contexts/AuthContext';
-import { Badge, ConfirmDialog } from '@/components/ui';
-import { useState } from 'react';
+// ── Inventory Detail ──────────────────────────────────────────────────────────
 
 export function InventoryDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -165,9 +158,7 @@ export function InventoryDetailPage() {
   }
 
   if (!item) {
-    return (
-      <div className="text-center py-20 text-gray-500">Item not found.</div>
-    );
+    return <div className="text-center py-20 text-gray-500">Item not found.</div>;
   }
 
   const fields = [
@@ -229,13 +220,41 @@ export function InventoryDetailPage() {
         <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {fields.map(({ label, value }) => (
             <div key={label}>
-              <dt className="text-xs font-medium text-gray-500 uppercase tracking-wider">{label}</dt>
-              <dd className={`mt-1 text-sm font-medium ${label === 'Quantity' && item.is_low_stock ? 'text-danger-600' : 'text-gray-900'}`}>
+              <dt className="text-xs font-medium text-gray-500 uppercase tracking-wider">
+                {label}
+              </dt>
+              <dd
+                className={`mt-1 text-sm font-medium ${
+                  label === 'Quantity' && item.is_low_stock
+                    ? 'text-danger-600'
+                    : 'text-gray-900'
+                }`}
+              >
                 {value}
               </dd>
             </div>
           ))}
         </dl>
+      </Card>
+
+      <Card className="p-6">
+        <h3 className="font-semibold text-gray-900 mb-4">QR Code</h3>
+        <div className="flex items-center gap-4">
+          <img
+            src={`${import.meta.env.VITE_API_BASE_URL}/api/v1/inventory/${id}/qrcode`}
+            alt="QR Code"
+            className="w-32 h-32 border border-gray-200 rounded-lg"
+          />
+          <div>
+            <p className="text-sm text-gray-500 mb-2">Scan to view item details</p>
+            
+              <a href={String(import.meta.env.VITE_API_BASE_URL) + '/api/v1/inventory/' + String(id) + '/qrcode'}
+              download={'qr-' + item.sku + '.png'}
+              className="text-sm text-primary-600 hover:text-primary-700 font-medium">
+              Download QR Code
+            </a>
+          </div>
+        </div>
       </Card>
 
       <ConfirmDialog
@@ -251,66 +270,7 @@ export function InventoryDetailPage() {
   );
 }
 
-// ============================================================
-// Profile Page
-// ============================================================
-import { ShieldCheck, Mail, User as UserIcon, Calendar } from 'lucide-react';
-
-export function ProfilePage() {
-  const { user } = useAuth();
-
-  if (!user) return null;
-
-  return (
-    <div className="max-w-lg mx-auto">
-      <Card className="p-8">
-        <div className="text-center mb-6">
-          <div className="w-20 h-20 rounded-full bg-primary-600 flex items-center justify-center mx-auto mb-3">
-            <span className="text-white text-2xl font-bold uppercase">
-              {user.username.slice(0, 2)}
-            </span>
-          </div>
-          <h2 className="text-xl font-bold text-gray-900">{user.username}</h2>
-          <div className="flex items-center justify-center gap-1 mt-1">
-            {user.role === 'admin' && <ShieldCheck className="w-4 h-4 text-primary-600" />}
-            <Badge variant={user.role === 'admin' ? 'blue' : 'gray'}>
-              {user.role}
-            </Badge>
-          </div>
-        </div>
-
-        <div className="space-y-4 border-t border-gray-100 pt-6">
-          {[
-            { icon: Mail, label: 'Email', value: user.email },
-            { icon: UserIcon, label: 'Username', value: user.username },
-            {
-              icon: Calendar,
-              label: 'Member Since',
-              value: new Date(user.created_at).toLocaleDateString('en-US', {
-                year: 'numeric', month: 'long', day: 'numeric',
-              }),
-            },
-          ].map(({ icon: Icon, label, value }) => (
-            <div key={label} className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center">
-                <Icon className="w-4 h-4 text-gray-500" />
-              </div>
-              <div>
-                <p className="text-xs text-gray-500">{label}</p>
-                <p className="text-sm font-medium text-gray-900">{value}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </Card>
-    </div>
-  );
-}
-
-// ============================================================
-// Unauthorized Page
-// ============================================================
-import { ShieldOff } from 'lucide-react';
+// ── Unauthorized Page ─────────────────────────────────────────────────────────
 
 export function UnauthorizedPage() {
   const navigate = useNavigate();
@@ -325,7 +285,9 @@ export function UnauthorizedPage() {
           You don't have permission to view this page. Admin privileges are required.
         </p>
         <div className="flex gap-3 justify-center">
-          <Button variant="outline" onClick={() => navigate(-1)}>Go Back</Button>
+          <Button variant="outline" onClick={() => navigate(-1)}>
+            Go Back
+          </Button>
           <Button onClick={() => navigate('/dashboard')}>Dashboard</Button>
         </div>
       </div>

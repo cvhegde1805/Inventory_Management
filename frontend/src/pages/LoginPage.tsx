@@ -31,7 +31,7 @@ export function LoginPage() {
   const onSubmit = async (data: FormValues) => {
     setIsLoading(true);
     try {
-      await login(data);
+      await login({ username: data.username, password: data.password });
       navigate('/dashboard');
     } catch (err: unknown) {
       const msg =
@@ -76,7 +76,11 @@ export function LoginPage() {
             {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
           </button>
         </div>
-
+        <div className="text-right">
+          <Link to="/forgot-password" className="text-sm text-primary-600 hover:text-primary-700">
+            Forgot password?
+          </Link>
+        </div>
         <Button
           type="submit"
           className="w-full"

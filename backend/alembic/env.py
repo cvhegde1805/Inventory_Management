@@ -25,7 +25,7 @@ def get_url() -> str:
     url = os.getenv("DATABASE_URL", "")
     if not url:
         return ""
-    # Must use asyncpg driver
+    # Force asyncpg driver
     url = url.replace("postgresql://", "postgresql+asyncpg://")
     url = url.replace("postgresql+psycopg2://", "postgresql+asyncpg://")
     return url

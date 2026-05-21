@@ -1,18 +1,20 @@
-"""
-API v1 router — aggregates all endpoint routers.
-"""
+"""API v1 router."""
 
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import auth, health, inventory
+from app.api.v1.endpoints import (
+    auth, dashboard, inventory, inventory_extra,
+    transactions, users,
+)
+from app.api.v1.endpoints import health
 
-# This router is mounted at /api/v1 in main.py
 api_router = APIRouter()
-
-# Include sub-routers
 api_router.include_router(auth.router)
 api_router.include_router(inventory.router)
+api_router.include_router(inventory_extra.router)
+api_router.include_router(transactions.router)
+api_router.include_router(users.router)
+api_router.include_router(dashboard.router)
 
-# Health is at root level, not under /api/v1
 health_router = APIRouter()
 health_router.include_router(health.router)

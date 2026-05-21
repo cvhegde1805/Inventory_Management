@@ -40,7 +40,12 @@ export function RegisterPage() {
   const onSubmit = async (data: FormValues) => {
     setIsLoading(true);
     try {
-      await registerUser(data);
+      await registerUser({
+        email: data.email,
+        username: data.username,
+        password: data.password,
+        role: data.role,
+      });
       navigate('/login');
     } catch (err: unknown) {
       const msg =
